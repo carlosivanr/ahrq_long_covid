@@ -6,14 +6,16 @@ format:
     embed-resources: true
     toc: true
 
+# format: docx # docx output is not viable, not banded rows or borders in tables or bolded headers
+
 execute: 
   echo: false
   warning: false
+
+# jupyter: .venv
 ---
 
 ```{python}
-# import os
-# from datetime import datetime
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -23,9 +25,6 @@ from great_tables import GT, loc, style
 from matplotlib.patches import FancyBboxPatch
 ```
 
-```{python}
-
-```
 
 ```{python}
 # Set the file path to the most recently available management.csv file
@@ -212,7 +211,6 @@ df = data.loc[
     ["t1_pasc_complete", "t2_status", "t3_status", "t4_status", "t5_status"]
     ]
 
-# Unordered tbl_summary
 py_summary(df)
 ```
 

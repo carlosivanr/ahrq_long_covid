@@ -3,6 +3,10 @@
 # Extract RedCap Data from the Patient Survey for the AHRQ Long Covid project
 # Pulls report id 176060, performs minor cleaning and stores in 
 # ./patient-pipeline/data/raw/patient_survey
+#
+# 2026-11-20: one of the .fill() commands is issuing a warning in line 167
+# - ensure that if there are records to verify, that something is done about 
+# it.
 # /////////////////////////////////////////////////////////////////////////////
 
 import logging
@@ -164,6 +168,7 @@ try:
     # Fills in the missing values from the updated columns with the original
     # columns carrying over the same data type before filling to avoid data
     # type mismatches.
+    # *** needs work here due to incompatible values 
     for updated_col, original_col in col_pairs:
         filled = data.loc[mask, updated_col].fillna(data.loc[mask, original_col])
         data[updated_col] = data[updated_col].astype(filled.dtype)

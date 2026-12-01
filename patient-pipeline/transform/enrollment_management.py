@@ -4,6 +4,8 @@
 # the first two events in the redcap project. These data are useful in 
 # understanding how many patients have been referred, screened, how many have
 # met eligibility, and how many went on to submit a T1 PASC survey.
+
+# 2026-11-20: one of the .rename() commands is issuing a warning
 # /////////////////////////////////////////////////////////////////////////////
 
 from datetime import datetime, timedelta
@@ -17,7 +19,8 @@ import pandas as pd
 file_path = max(Path("./patient-pipeline/data/raw/patient_survey").glob("*.csv"))
 
 # Import all columns as string
-data = pd.read_csv(file_path, dtype="string")
+# n.b. NA behavior is modified to allow actual responses of "None"
+data = pd.read_csv(file_path, dtype="string", keep_default_na=False, na_values=[''])
 
 # Set record_id to numeric
 data["record_id"] = pd.to_numeric(data["record_id"])
@@ -276,11 +279,9 @@ management = management.merge(
     how="left"
     )
 
-(management
+management = (management
     .rename(
-        columns={"patient_consent_form_timestamp": "consent_date"}, 
-        inplace=True
-        )
+        columns={"patient_consent_form_timestamp": "consent_date"})
 )
 
 
@@ -292,7 +293,7 @@ management["t1_pasc_complete"] = (
     .isin(t1_pasc_comp_ids)
     .map({True: "Yes", False: "No"}))
 
-# Set the missing values to "TBD"
+# Set the missing values to "TBD" in the current enroll status column
 management["current_enroll_status"] = (
     management["current_enroll_status"]
     .fillna("TBD") 

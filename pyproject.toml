@@ -16,8 +16,11 @@ dependencies = [
     "pandas>=3.0.6",
     "polars>=2.1.0",
     "pyarrow>=26.0.0",
+    "pyprojroot>=0.3.0",
+    "quarto>=0.1.0",
     "requests>=2.34.2",
     "seaborn>=0.13.2",
+    "statsmodels>=0.15.0",
     "tableone>=0.9.6",
 ]
 
