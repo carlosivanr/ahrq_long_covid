@@ -1,10 +1,11 @@
 # /////////////////////////////////////////////////////////////////////////////
+# Carlos Rodriguez PhD. CU Anschutz Department of Family Medicine
 # Description
-# must run extract patient
-# must then run management first because it's a dependency. management 
+# must run extract_patient_survey.py first
+# then run enrollment_management.py because it's a dependency since it 
 # classifies which patients are enrolled/not enrolled etc.
 # /////////////////////////////////////////////////////////////////////////////
-
+import os
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -12,10 +13,14 @@ import numpy as np
 import pandas as pd
 
 # //////////////////////// Import raw .csv REDCap data ////////////////////////
+# Ensure working directory is the project root
+if Path.cwd() != Path("d:/ahrq_long_covid"):
+    os.chdir("d:/ahrq_long_covid")
+
 # Set the file path to the most recent data pull
 file_path = max(Path("./patient-pipeline/data/raw/patient_survey").glob("*.csv"))
 
-# Import all columns as string
+# Import all columns as string and set NAs to blank values
 data = pd.read_csv(file_path, keep_default_na=False, na_values=[''])
 
 # Set record_id to numeric
@@ -64,7 +69,10 @@ data[["pcc_or_mdc", "site_name"]] = (
     .transform(lambda s: s.bfill().ffill())
 )
 
-# Rename pcc_or_mdc to site type
+# Check for missing values.
+# data.groupby("record_id").head()["site_name"].value_counts()
+
+# Rename pcc_or_mdc to site type which is more intuitive
 data = data.rename(columns={"pcc_or_mdc": "site_type"})
 
 # Set missing to "Unknown" in site_type
@@ -83,7 +91,8 @@ data["age_group"] = pd.cut(
 )
 
 # Gender group, if the value is not in the list, leave as is otherwise set to
-# "Unknown". Default behavior is to keep values as is where condition is met.
+# "Unknown". Default behavior of where is to keep values as is where condition
+# is met, otherwise may contain potentially identifiable information
 data["gender_group"] = (
   data["patient_gender"]
   .where(~data["patient_gender"].isin(
@@ -95,6 +104,7 @@ data["gender_group"] = (
 
 # Set a categorical race group
 # Could be accomplished by pulling numerical data for more than 1 race and label data for coalescing
+# Define the patient_race___* columns, range(1,8) states 1 through up to but not including 8
 race_cols = [f"patient_race___{i}" for i in range(1, 8)]
 
 # Sum of all race flags (1 = selected)
@@ -118,13 +128,15 @@ for col, label in race_labels.items():
 # Coalesce: take first non-null value across race columns
 data["race"] = data[race_cols].bfill(axis=1).iloc[:, 0]
 
-# Override with "More than one race" if more than one selected
+# Override race with "More than one race" if more than one selected
 # .where keeps values where the condition is met, and changes those where it is
 # not
 data["race"] = data["race"].where(data["mt1_race"] <= 1, "More than one race")
 
 # Override with Hispanic/Latino if applicable
 data["race"] = data["race"].where(data["patient_ethn"] != "Hispanic or Latino", "Hispanic or Latino")
+
+race_data = data[["record_id", "timepoint"] + race_cols + ["patient_race_other", "patient_ethn", "race"]]
 
 # Clear workspace
 del(race_cols, race_labels)
@@ -145,8 +157,10 @@ del(race_cols, race_labels)
 # Patient clinical questions --------------------------------------------------
 
 # Subset the columns and rows for t1 PCQ
-pcq_t1_range_cols = data.loc[:, "months_symps":"therapies___21"].columns.tolist()
-pcq_t1_all_cols = ["record_id", "timepoint"] + pcq_t1_range_cols
+pcq_t1_all_cols = (
+  ["record_id", "timepoint"] + 
+   data.loc[:, "months_symps":"therapies___21"].columns.tolist()
+)
 
 pcq_t1 = (
     data
@@ -155,8 +169,10 @@ pcq_t1 = (
 )
 
 # Subset the columns and rows for t5 PCQ
-pcq_t5_range_cols = data.loc[:, "months_symps_t5":"therapies_t5___21"].columns.tolist()
-pcq_t5_all_cols = ["record_id", "timepoint"] + pcq_t5_range_cols
+pcq_t5_all_cols = (
+  ["record_id", "timepoint"] + 
+   data.loc[:, "months_symps_t5":"therapies_t5___21"].columns.tolist()
+)
 
 pcq_t5 = (
   data
@@ -170,8 +186,7 @@ pcq_t5 = (
 data = data.drop(columns = pcq_t1.columns.tolist()[2:41] + pcq_t5.columns.tolist()[2:41])
 
 # harmonize the names of t1 and t5 pcq data frames
-pcq_names = pcq_t1.columns.tolist()
-pcq_t5.columns = pcq_names
+pcq_t5.columns = pcq_t1.columns.tolist()
 
 # Merge back into the primary data frame
 data = data.merge(
@@ -181,8 +196,7 @@ data = data.merge(
 )
 
 # clear workspace variables
-del(pcq_t1, pcq_t5, pcq_t1_all_cols, pcq_t1_range_cols, 
-    pcq_t5_all_cols, pcq_t5_range_cols, pcq_names)
+del(pcq_t1, pcq_t5, pcq_t1_all_cols, pcq_t5_all_cols)
 
 # Current Diagnosis
 data["lcdiagnosis"] = data["lcdiagnosis"].map({"Yes": 1}).fillna(0)
@@ -215,10 +229,9 @@ del(checked_cols)
 # PROMIS v1 and v2 only differ in their headers displayed in RedCAP, and are
 # administered as different instruments in RedCAP, but represent the same items.
 
-# There are separate instruments for T1, T2-T4, and T5, instead of using the
-# same instrument but at different time points.
+# There are separate instruments for T1(_v1), T2-T4(_v2), and T5(_t5).
 
-# Promis field differ from promis scoring guide, this code chunk harmonizes
+# Promis fields differ from promis scoring guide, this code chunk harmonizes
 # the fields to the scoring guide for fields 1:6, but field 7 needs to be
 # renamed to 6.
 
@@ -232,6 +245,8 @@ promis_set_1 = {
   "6":"9", 
   "7":"6"}
 
+# For every item pair in promis_set_1, concatenate the multiple columns that 
+# correspond to a single promis item, coalesce, and set as a new variable
 for p, out in promis_set_1.items():
   var_1 = "promis_global0" + p
   var_2 = "promis_global0" + p + "_v2"
@@ -244,7 +259,8 @@ for p, out in promis_set_1.items():
     .iloc[:, 0]
   )
 
-# promis set 2
+# promis 7, 8, and 10 have a different naming scheme. This chunk converts the
+# character field names to a consistent scheme.
 promis_set_2 = {"avg_pain":"promis_7", "avg_fatigue":"promis_8", "bothered":"promis_10"}
 
 for p, out in promis_set_2.items():
@@ -260,13 +276,13 @@ for p, out in promis_set_2.items():
   )
 
 # Reorder the promis columns
-col = data.columns[-5]
+col = data.columns[-5] # move promis_9 to the end
 data = data[[c for c in data.columns if c != col] + [col]]
 
-col = data.columns[-2]
+col = data.columns[-2] # move promis_10 to the end
 data = data[[c for c in data.columns if c != col] + [col]]
 
-# Numeric promis columns 2 through 6
+# Convert promis columns 2 through 6 to numeric
 promis_num_cols = [f"promis_{i}" for i in range(2, 7)]
 
 data[promis_num_cols] = (
@@ -317,7 +333,7 @@ for col in ["promis_1", "promis_9"]:
         ordered=True,
     )
 
-# Calculate the glboal physical and mental health scores
+# Calculate the global physical and mental health scores
 data["promis_global_phys"] = (
   data[["promis_7", "promis_6", "promis_3", "promis_8"]].sum(axis=1)
 )
@@ -333,12 +349,12 @@ data = data.drop(columns=drop_cols)
 
 # Load the t-score tables
 promis_global_pht = (
-  pd.read_csv("D:\\long_covid\\patient_survey\\scoring_guides\\promis_phys_t-score_table.csv")
+  pd.read_csv("D:\\ahrq_long_covid\\patient-pipeline\\config\\promis_phys_t-score_table.csv")
   .drop(columns = "SE")
 )
 
 promis_global_mht = (
-  pd.read_csv("D:\\long_covid\\patient_survey\\scoring_guides\\promis_ment_t-score_table.csv")
+  pd.read_csv("D:\\ahrq_long_covid\\patient-pipeline\\config\\promis_ment_t-score_table.csv")
   .drop(columns = "SE")
 )
 
@@ -346,7 +362,8 @@ promis_global_mht = (
 data = (data.merge(
   promis_global_pht, 
   left_on = "promis_global_phys",
-  right_on = "Raw Summed Score")
+  right_on = "Raw Summed Score",
+  how = "left")
   .rename(columns={"T-Score": "promis_pht"})
 ).drop(columns = "Raw Summed Score")
 
@@ -354,7 +371,8 @@ data = (data.merge(
 data = (data.merge(
   promis_global_mht, 
   left_on = "promis_global_ment",
-  right_on = "Raw Summed Score")
+  right_on = "Raw Summed Score",
+  how = "left")
   .rename(columns={"T-Score": "promis_mht"})
 ).drop(columns = "Raw Summed Score")
 
@@ -366,7 +384,7 @@ del(prefixes, promis_7_map, promis_8_map, promis_10_map,
 # t1 and t5 get ps_pasc with symptom severity
 # The responses change from T1 to T5 for the symptom questions. The responses
 # in T5 resemble those in T2:T4
-# T2:T4 only get ps2_pasc with out symptom severity
+# T2:T4 get ps2_pasc with out symptom severity
 # ps2_pasc subsets to those who answer yes or I don't know
 
 # These are the 12 symptoms used to calculate a PASC score
@@ -545,8 +563,7 @@ cols_to_drop = [s for s in cols_to_drop if s not in ("record_id", "timepoint")]
 
 
 # Harmonize the t5 names to the t1 names
-ps_severity_names = pasc_t1_severity.columns.tolist()
-pasc_t5_severity.columns = ps_severity_names
+pasc_t5_severity.columns = pasc_t1_severity.columns.tolist()
 
 data = data.drop(
   columns = cols_to_drop)
@@ -794,9 +811,10 @@ data["lonely"] = pd.Categorical(
   ordered = True
 )
 
-# Summary of needs by domain
-data = data.copy()
+# to prevent the fragmented data frame warning
+data = data.copy() 
 
+# Summary of needs by domain
 # Create a subset to perform the scoring on.
 hrsn_data = data.loc[
   data["timepoint"].isin([1, 5]), hrsn_t1.columns]
@@ -877,7 +895,7 @@ data = data.merge(hrsn_data, on = ["record_id", "timepoint"], how = "left")
 
 
 # Experiences with care -------------------------------------------------------
-# Apply ordering
+# Apply categorical ordering
 # data.loc[:, data.columns.str.endswith("_pcc")] # to view the column names
 
 pcc_cols = data.loc[:, "explain_pcc":"medinfo_pcc"].columns.tolist()
@@ -896,4 +914,27 @@ data.loc[data["timepoint"] == 2,"disability"] = (
   data.loc[data["timepoint"] == 2, "disability"].fillna("Unknown")
 )
 
+
+# Filter out the enrollment management rows and  columns ----------------------
+data = data.drop(
+    columns=enrollment.columns.drop("record_id"),
+    errors="ignore"
+)
+
+data = data.loc[
+  ~data["redcap_event_name"].isin(["patient_preenrollm", "screening_and_enro"]),
+  :]
+
+
 # Output to .csv --------------------------------------------------------------
+# Create timestamp
+timestamp = datetime.now().strftime("%Y-%m-%d")
+
+# Define output directory
+output_dir = Path("patient-pipeline/data/clean/survey")
+
+# Save CSV
+data.to_csv(
+    output_dir / f"patient_survey_{timestamp}.csv",
+    index=False
+)

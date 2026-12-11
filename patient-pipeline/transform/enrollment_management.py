@@ -1,11 +1,9 @@
 # /////////////////////////////////////////////////////////////////////////////
-# Carlos Rodriguez PhD. Cu Anschutz Department of Family Medicine
+# Carlos Rodriguez PhD. CU Anschutz Department of Family Medicine
 # The purpose of this script is to utilize the raw patient survey data to clean
 # the first two events in the redcap project. These data are useful in 
 # understanding how many patients have been referred, screened, how many have
 # met eligibility, and how many went on to submit a T1 PASC survey.
-
-# 2026-11-20: one of the .rename() commands is issuing a warning
 # /////////////////////////////////////////////////////////////////////////////
 
 from datetime import datetime, timedelta
