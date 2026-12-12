@@ -916,8 +916,15 @@ data.loc[data["timepoint"] == 2,"disability"] = (
 
 
 # Filter out the enrollment management rows and  columns ----------------------
+# Drop everything except columns in the list
 data = data.drop(
-    columns=enrollment.columns.drop("record_id"),
+    columns=enrollment.columns.drop(
+      ["record_id", 
+      "pcc_or_mdc", 
+      "mdc_name", 
+      "pcc_name", 
+      "site_name", 
+      "current_enroll_status"]),
     errors="ignore"
 )
 
@@ -938,3 +945,9 @@ data.to_csv(
     output_dir / f"patient_survey_{timestamp}.csv",
     index=False
 )
+
+# Save to Parquet to preserve categorical/ordered variables
+data.to_parquet(
+  output_dir / f"patient_survey_{timestamp}.parquet", 
+  engine="pyarrow", 
+  index=False)
