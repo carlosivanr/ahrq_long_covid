@@ -138,8 +138,27 @@ data["race"] = data["race"].where(data["patient_ethn"] != "Hispanic or Latino", 
 
 race_data = data[["record_id", "timepoint"] + race_cols + ["patient_race_other", "patient_ethn", "race"]]
 
+# Fill age, gender, and age_group so that each timepoint maintains demographic
+# information.
+# Gather the demographic columns to fill, from patient_age:patient_demographics_complete
+demographic_cols = data.loc[
+  :, 
+  "patient_age":"patient_demographics_complete"].columns.tolist()
+
+# Gather the created demographic columns from age_group:race
+demographic_cols_created = data.loc[:, "age_group":"race"].columns.tolist()
+
+# Combine the columns to fill
+cols_to_fill = demographic_cols + demographic_cols_created
+
+# Fill in the demographic columns
+data[cols_to_fill] = (
+    data.groupby("record_id")[cols_to_fill]
+    .transform(lambda s: s.bfill().ffill())
+)
+
 # Clear workspace
-del(race_cols, race_labels)
+del(race_cols, race_labels, cols_to_fill)
 
 
 # The following are columns that are select all that apply
@@ -848,7 +867,7 @@ hrsn_data["food_last"] = hrsn_data["food_last"].isin([
 hrsn_data["food_need"] = (hrsn_data["food_worry"] + hrsn_data["food_last"] > 0).astype("int")
 
 # Transport need
-hrsn_data["transport_need"] = (hrsn_data["transport"] == 1).astype("int")
+hrsn_data["transport_need"] = (hrsn_data["transport"] == "Yes").astype("int")
 
 # Utilities need
 hrsn_data["utilities_need"] = hrsn_data["utilities"].isin([
@@ -895,6 +914,8 @@ data = data.merge(hrsn_data, on = ["record_id", "timepoint"], how = "left")
 
 
 # Experiences with care -------------------------------------------------------
+# Only adinistered at t2, t3, and t4 and they use the same instrument. No 
+# column name harmonization needed.
 # Apply categorical ordering
 # data.loc[:, data.columns.str.endswith("_pcc")] # to view the column names
 
@@ -915,22 +936,42 @@ data.loc[data["timepoint"] == 2,"disability"] = (
 )
 
 
-# Filter out the enrollment management rows and  columns ----------------------
-# Drop everything except columns in the list
+# Filter out the enrollment management rows and columns ----------------------
+# The enrollment management df contains all of the columns from the first two
+# redcap events. It can be used to identify the columns to drop from the 
+# longitudinal dataset. With the exception of list to avoid dropping 
+# identifiers and other columns that should be maintained in the longitudinal
+# data set. Errors can be ignored, since they arise from the enrollment 
+# management df having columns that are not represented in the longitudinal
+# data set such as t1_pasc_complete
 data = data.drop(
     columns=enrollment.columns.drop(
       ["record_id", 
       "pcc_or_mdc", 
-      "mdc_name", 
-      "pcc_name", 
       "site_name", 
       "current_enroll_status"]),
     errors="ignore"
 )
 
+# Exclude the pre-enrollment and screening rows
 data = data.loc[
   ~data["redcap_event_name"].isin(["patient_preenrollm", "screening_and_enro"]),
   :]
+
+# Add and drop columns before output ------------------------------------------
+# Merge in the consented and consent_date columns
+data = data.merge(
+  enrollment.loc[
+  enrollment["record_id"].isin(data["record_id"]), 
+  ["record_id", "consented", "consent_date"]],
+  on = "record_id",
+  how = "left"
+)
+
+# Drop consent_name since its an identifying value and redcap_survey_identifier
+data = data.drop(columns = [
+  "consent_name", 
+  "redcap_survey_identifier"])
 
 
 # Output to .csv --------------------------------------------------------------

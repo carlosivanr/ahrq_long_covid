@@ -182,7 +182,7 @@ plt.show()
 ```
 
 # Participants where verification is needed
-- Verification is to be entered in ./patient-pipeline/config/record_excludsions.csv
+- Verification is to be entered in ./patient-pipeline/config/record_exclusions.csv
 
 ```{python}
 file_path = max(Path("d:/ahrq_long_covid/patient-pipeline/data/validation").glob("*.csv"))
