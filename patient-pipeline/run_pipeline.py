@@ -2,7 +2,7 @@
 import logging
 
 logging.basicConfig(
-    filename="patient-pipeline/logs/run_pipeline.log",
+    filename="D:/ahrq_long_covid/patient-pipeline/logs/run_pipeline.log",
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(message)s",
 )

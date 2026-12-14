@@ -429,7 +429,7 @@ pasc_symptoms = [
 
 for symp in pasc_symptoms:
   # Build a list of columns that contain the symptom as a first pass
-  cols = [c for c in data.columns if symp in c]
+  cols = [c for c in data.columns if c.startswith("ps_") and symp in c]
 
   # Build a temporary dataframe with all of the symptom columns
   df = data.select(cols)
